@@ -90,7 +90,9 @@ position = 1). Enter them in the order that encodes the target:
     pressed encodes the choice: before the four cards are entered = the lower
     candidate; after all four = the higher; right after the *first* card = a
     King (see below). With this method the Facial Analysis button is always
-    shown. **No** still reveals the stored alternate.
+    shown. **No** still reveals the stored alternate. If the button is *never*
+    pressed for a group, the app falls back to the **Gap estimation** heuristic
+    (its own best guess), so a forgotten press is never worse than a coin flip.
 - **Kings** are reached in a coded group by the Simple King Rule: to name a
   King, encode a card that is *already visible on the table*; the machine then
   substitutes the King whose suit-order index matches that card's label

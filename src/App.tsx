@@ -216,8 +216,9 @@ function AIPokerApp() {
   // Reveal behaviour depends on the active disambiguation method:
   //   "auto"         — reveal immediately with the estimation heuristic.
   //   "doubletap"    — one tap = lower candidate, two taps = higher.
-  //   "facialtiming" — use when the Facial Analysis button was pressed: before
-  //                    the cards = low, after the first card = King, after all = high.
+  //   "facialtiming" — the Facial Analysis button's timing: before the cards =
+  //                    low, after the first card = King, after all = high. If it
+  //                    is never pressed, fall back to the estimation heuristic.
   const onRevealTap = () => {
     if (phase !== "collecting" || !revealValid) return;
     if (revealMode === "doubletap") {
@@ -231,8 +232,9 @@ function AIPokerApp() {
       return;
     }
     if (revealMode === "facialtiming") {
+      if (facialAtCount === null) { doReveal(); return; } // never pressed -> app's own best guess (heuristic)
       if (facialAtCount === 1) { doReveal(undefined, true); return; } // after first card -> King
-      doReveal(facialAtCount != null && facialAtCount >= 2 ? "high" : "low"); // after all -> high, else low
+      doReveal(facialAtCount >= 2 ? "high" : "low"); // after all four -> high, before any -> low
       return;
     }
     doReveal();
@@ -394,7 +396,7 @@ function AIPokerApp() {
           <div className="aip-diag-tag">REHEARSAL — not shown to the audience</div>
           <div className="aip-diag-row"><b>Stack</b> {activeStackName} · <b>force configs</b> {forceConfigs.length}
             {revealMode === "facialtiming" && (
-              <> · <b>facial</b> {facialAtCount == null ? "— (not pressed)"
+              <> · <b>facial</b> {facialAtCount == null ? "not pressed → app guess"
                 : facialAtCount === 0 ? "before → low"
                 : facialAtCount === 1 ? "after 1st → King"
                 : "after → high"}</>

@@ -223,6 +223,18 @@ describe("disambiguation methods", () => {
     expect(screen.getByText(/King of Clubs/)).toBeTruthy();
   });
 
+  it("facial-timing: never pressing the button falls back to the app's own guess", () => {
+    render(<AIPoker />);
+    openSetup();
+    pickMethod("Facial Analysis timing method");
+    closeSetup();
+    // AH,9S,7H,10D -> finals {KH, KS}; the estimation heuristic picks KS (higher),
+    // whereas the old "default to low" behaviour would have shown KH.
+    enterGroup(["AH", "9S", "7H", "10D"]);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal" })); // no facial press at all
+    expect(screen.getByText(/King of Spades/)).toBeTruthy();
+  });
+
   it("method choice persists across a reload", () => {
     const first = render(<AIPoker />);
     openSetup();
