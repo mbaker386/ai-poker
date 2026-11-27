@@ -76,22 +76,31 @@ position = 1). Enter them in the order that encodes the target:
   | high      | low       | 5 / J   |
   | high      | mid       | 6 / Q   |
 
-- A coded group yields *two* candidate cards (a pair). How the app picks which
-  to show is set by **Reveal keys** (setup screen):
-  - **App chooses** (default) — a spacing heuristic on stack positions picks
+- A coded group yields *two* candidate cards (a pair). Which one is shown is
+  set by the **Disambiguation method** (setup screen) — exactly one of three is
+  active at a time:
+  - **Gap estimation** (default) — a spacing heuristic on stack positions picks
     the candidate whose position fills the largest gap among the four visible
     cards most evenly, and stores the other; **No** reveals the stored one.
   - **Double-tap** — the heuristic is bypassed: one tap of **Reveal** shows the
-    lower of the two candidates (by rank, then suit), a double tap shows the
-    higher, and the other is stored for **No**.
-  - **Enter / Reveal** — two side-by-side keys instead of one (reviving Al
-    Stanger's ENTER): **Enter** shows the lower candidate, **Reveal** the
-    higher. Same low/high choice as double-tap, made explicit.
-- **Kings** are reached by the Simple King Rule: to name a King, encode a card
-  that is *already visible on the table*; the machine then substitutes the
-  King whose suit-order index matches that card's label (CHaSeD: 1 → K♣, 2 →
-  K♥, 3 → K♠, 4 → K♦). If exactly one of the two decoded pair-mates is visible,
-  the answer is unique and **No** asks for re-entry.
+    lower of the two candidates, a double tap shows the higher, and the other
+    is stored for **No**. Low/high order is by rank then suit, with one fixed
+    rule: **a King is always the higher candidate** (see Kings, below).
+  - **Facial Analysis timing** — the *moment* the **Facial Analysis** button is
+    pressed encodes the choice: before the four cards are entered = the lower
+    candidate; after all four = the higher; right after the *first* card = a
+    King (see below). With this method the Facial Analysis button is always
+    shown. **No** still reveals the stored alternate.
+- **Kings** are reached in a coded group by the Simple King Rule: to name a
+  King, encode a card that is *already visible on the table*; the machine then
+  substitutes the King whose suit-order index matches that card's label
+  (CHaSeD: 1 → K♣, 2 → K♥, 3 → K♠, 4 → K♦). If exactly one of the two decoded
+  pair-mates is visible, the answer is unique and **No** asks for re-entry. When
+  the King is one of *two* candidates, it is always the **higher** one — so in
+  Double-tap you double-tap for a King no matter which card triggered it, and in
+  Facial Analysis timing you instead use the "after the first card" signal:
+  the first card's label picks the suit (CHaSeD 1 → ♣ …), and the King of that
+  suit is named outright, with no low/high to judge.
 
 ### Encoding a King without the Joker
 
@@ -133,22 +142,27 @@ Tap **A three times in a row** (no suit in between). Entering a real Ace
   like `AIP1.eyJ2IjoxLCJz…`.
 - **Joker button** on/off — the **JOKER** key sits on the keypad to the right
   of **K** (under the 9 and 10); turning it off removes it entirely.
-- **Reveal keys** — App chooses (default), Double-tap, or Enter / Reveal; see
-  the coded-order note above.
+- **Disambiguation method** — three mutually exclusive toggles, exactly one on:
+  Gap estimation (default), Double-tap, or Facial Analysis timing; see the
+  coded-order note above. Selecting Facial Analysis timing forces the Facial
+  Analysis button on.
 - **Suit order** — CHaSeD (default, ♣ ♥ ♠ ♦) or SHoCkeD (♠ ♥ ♣ ♦). This sets
   **both** the order of the suit keys and the coded suit encoding (the first-
   entry → suit map, the King rule, and the Joker slot all follow it). The
   CHaSeD/SHoCkeD stack variants set this for you; the repeat-King method above
   is unaffected either way.
 - **Facial Analysis button** — adds a **Facial Analysis** button to the main
-  screen. It is pure presentation: tapping it opens a full-screen "AI face
-  scan" (the live front camera with a scanning overlay, or a fake scan if the
-  camera is off or unavailable), runs an analysis animation, and announces
-  completion. It computes nothing and does not affect the trick; the camera is
+  screen. On its own it is pure presentation: tapping it opens a full-screen
+  "AI face scan" (the live front camera with a scanning overlay, or a fake scan
+  if the camera is off or unavailable), runs an analysis animation, and
+  announces completion. It computes nothing on its own; the camera is
   display-only (never recorded or sent anywhere) and is released when the scan
   closes. A sub-option, **Use live camera**, turns the real camera off for a
   pure fake scan (no permission prompt). Works on iPhone and Android; with the
   live camera, the first use shows the usual one-time camera-permission prompt.
+  When the **Facial Analysis timing** disambiguation method is active, the
+  button is always shown and the *timing* of the press additionally encodes
+  low / high / King (above) — the scan itself still does nothing.
 - **Rehearsal diagnostics** (a clearly-labeled panel showing the detected mode
   and decode — never enable in performance), **Reset performance** (clears the
   current group and restarts the correction rotation), and **Run self-tests**.
@@ -186,7 +200,7 @@ them up next time it launches with a connection.
 ```bash
 npm install
 npm run dev        # local dev server
-npm test           # vitest: logic, settings, and UI suites (57 tests)
+npm test           # vitest: logic, settings, and UI suites (99 tests)
 npm run build      # type-check + production build into dist/
 npm run preview    # serve the production build locally
 npm run icons      # regenerate public/ icons from scripts/make-icons.mjs

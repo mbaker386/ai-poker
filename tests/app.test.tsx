@@ -144,15 +144,35 @@ describe("persistence", () => {
   });
 });
 
-describe("reveal keys", () => {
+describe("disambiguation methods", () => {
   function openSetup() { tapRank("A"); tapRank("A"); tapRank("A"); }
-  const pickMode = (name: string) => fireEvent.click(screen.getByRole("radio", { name: "Reveal keys: " + name }));
+  const pickMethod = (name: string) => fireEvent.click(screen.getByRole("switch", { name }));
+  const closeSetup = () => fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  const checked = (name: string) =>
+    screen.getByRole("switch", { name }).getAttribute("aria-checked");
+  const openScan = () => {
+    fireEvent.click(screen.getByRole("button", { name: /Facial Analysis/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Cancel|Done/ })); // close the scan overlay
+  };
 
-  it("double-tap mode: two taps reveal the higher candidate", () => {
+  it("the three methods are mutually exclusive (only one switch on)", () => {
     render(<AIPoker />);
     openSetup();
-    pickMode("Double-tap");
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    pickMethod("Facial Analysis timing method");
+    expect(checked("Facial Analysis timing method")).toBe("true");
+    expect(checked("Double-tap method")).toBe("false");
+    expect(checked("Gap estimation method")).toBe("false");
+    pickMethod("Double-tap method");
+    expect(checked("Double-tap method")).toBe("true");
+    expect(checked("Facial Analysis timing method")).toBe("false");
+    expect(checked("Gap estimation method")).toBe("false");
+  });
+
+  it("double-tap mode: two taps reveal the higher candidate (the King)", () => {
+    render(<AIPoker />);
+    openSetup();
+    pickMethod("Double-tap method");
+    closeSetup();
     // AD,4H,4C,AS -> candidates {10H, KS}; double tap => higher = King of Spades
     enterGroup(["AD", "4H", "4C", "AS"]);
     const btn = screen.getByRole("button", { name: "Reveal" });
@@ -161,36 +181,56 @@ describe("reveal keys", () => {
     expect(screen.getByText(/King of Spades/)).toBeTruthy();
   });
 
-  it("two-button mode: Enter shows the lower, Reveal shows the higher", () => {
+  it("facial-timing forces the Facial Analysis button onto the main screen", () => {
     render(<AIPoker />);
     openSetup();
-    pickMode("Enter / Reveal");
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    // AD,4H,4C,AS -> candidates {10H (lower), KS (higher)}
-    enterGroup(["AD", "4H", "4C", "AS"]);
-    expect(screen.getByRole("button", { name: "Enter" })).toBeTruthy();
+    pickMethod("Facial Analysis timing method");
+    closeSetup();
+    expect(screen.getByRole("button", { name: /Facial Analysis/ })).toBeTruthy();
+  });
+
+  it("facial-timing: pressing AFTER all four cards reveals the higher candidate", () => {
+    render(<AIPoker />);
+    openSetup();
+    pickMethod("Facial Analysis timing method");
+    closeSetup();
+    enterGroup(["AD", "4H", "4C", "AS"]); // {10H, KS}
+    openScan(); // pressed with four cards down -> high
     fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
     expect(screen.getByText(/King of Spades/)).toBeTruthy();
   });
 
-  it("two-button mode: Enter shows the lower candidate", () => {
+  it("facial-timing: pressing BEFORE any card reveals the lower candidate", () => {
     render(<AIPoker />);
     openSetup();
-    pickMode("Enter / Reveal");
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    pickMethod("Facial Analysis timing method");
+    closeSetup();
+    openScan(); // pressed with no cards down -> low
     enterGroup(["AD", "4H", "4C", "AS"]);
-    fireEvent.click(screen.getByRole("button", { name: "Enter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
     expect(screen.getByText(/Ten of Hearts/)).toBeTruthy();
   });
 
-  it("two-button mode persists across a reload", () => {
+  it("facial-timing: pressing after the FIRST card names a King of that suit", () => {
+    render(<AIPoker />);
+    openSetup();
+    pickMethod("Facial Analysis timing method");
+    closeSetup();
+    enterCard("9S"); // first card, lowest position -> label 1 -> Clubs
+    openScan(); // pressed with one card down -> King
+    enterGroup(["AS", "3H", "6C"]);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
+    expect(screen.getByText(/King of Clubs/)).toBeTruthy();
+  });
+
+  it("method choice persists across a reload", () => {
     const first = render(<AIPoker />);
     openSetup();
-    pickMode("Enter / Reveal");
+    pickMethod("Facial Analysis timing method");
     first.unmount();
     render(<AIPoker />);
-    enterGroup(["AD", "4H", "4C", "AS"]);
-    expect(screen.getByRole("button", { name: "Enter" })).toBeTruthy();
+    // facial button is present on the main screen without re-opening setup
+    expect(screen.getByRole("button", { name: /Facial Analysis/ })).toBeTruthy();
   });
 });
 
@@ -265,6 +305,6 @@ describe("embedded self-tests", () => {
     render(<AIPoker />);
     tapRank("A"); tapRank("A"); tapRank("A");
     fireEvent.click(screen.getByRole("button", { name: "Run self-tests" }));
-    expect(screen.getByText(/15\/15 passed/)).toBeTruthy();
+    expect(screen.getByText(/16\/16 passed/)).toBeTruthy();
   });
 });

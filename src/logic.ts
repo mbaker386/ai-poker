@@ -201,7 +201,7 @@ export function checkForce(cards: Card[], forceConfigs: Card[][]): { answer: Car
   return { answer: uniq[0], alternate: uniq[1] ?? null };
 }
 
-export type Mode = "ordinary" | "joker" | "block" | "force" | "repeat-king";
+export type Mode = "ordinary" | "joker" | "block" | "force" | "repeat-king" | "facial-king";
 
 export interface EvalDiag {
   slot?: number;
@@ -233,20 +233,36 @@ export function cardLess(a: Card, b: Card): boolean {
 
 export type SelectMode = "low" | "high";
 
-// When the double-tap feature is active, the estimation heuristic is bypassed:
-// a single tap ("low") reveals the lower of the two candidates, a double tap
-// ("high") the higher. Single-candidate results are unaffected.
+// When a manual low/high selection is active (double-tap, or the Facial
+// Analysis timing method), the estimation heuristic is bypassed: "low" reveals
+// the lower of the two candidates, "high" the higher. Single-candidate results
+// are unaffected.
+//
+// A King is ALWAYS the high possibility. When exactly one of the two candidates
+// is a King — e.g. a King reached by the Simple King Rule from a visible
+// non-King such as 7♣ — "high" names the King and "low" its mate, regardless of
+// which card triggered the substitution or where that card sat in the pair.
+// This removes the old ambiguity (is 7♣ "high" or "low"?): to name a King you
+// always go high. Otherwise the two candidates order by rank, then suit.
 function finalize(result: EvalResult, select?: SelectMode): EvalResult {
   if (!select || !result.ok || result.alternate == null) return result;
-  const lo = cardLess(result.answer, result.alternate) ? result.answer : result.alternate;
-  const hi = result.answer === lo ? result.alternate : result.answer;
+  const aKing = parseCard(result.answer).rank === "K";
+  const bKing = parseCard(result.alternate).rank === "K";
+  let lo: Card, hi: Card;
+  if (aKing !== bKing) {
+    hi = aKing ? result.answer : result.alternate;
+    lo = aKing ? result.alternate : result.answer;
+  } else {
+    lo = cardLess(result.answer, result.alternate) ? result.answer : result.alternate;
+    hi = result.answer === lo ? result.alternate : result.answer;
+  }
   const answer = select === "low" ? lo : hi;
   return { ...result, answer, alternate: answer === lo ? hi : lo };
 }
 
 export function evaluateGroup(
   entries: Entry[], stack: Card[], forceConfigs: Card[][],
-  select?: SelectMode, suitOrder: SuitOrder = "chased",
+  select?: SelectMode, suitOrder: SuitOrder = "chased", facialKing = false,
 ): EvalResult {
   const pos = positionMap(stack);
   const deckSet = new Set(stack);
@@ -273,6 +289,18 @@ export function evaluateGroup(
   if (distinctReals === 3) return decodeRepeatKing(reals, pos);
 
   if (distinctReals !== 4) return { ok: false, error: "invalid" };
+
+  // Facial Analysis timing — King: the performer pressed Facial Analysis right
+  // after the FIRST card. That first card encodes a suit exactly as in the
+  // coded order (its stack-position label -> suit); name the King of that suit.
+  // This is unambiguous and overrides force/block/coded for the group.
+  if (facialKing) {
+    const sortedVisible = labelVisible(reals, pos);
+    const permutation = permutationOf(reals, sortedVisible);
+    const king = kingByLabel(suitOrder, permutation[0]);
+    return { ok: true, answer: king, alternate: null, mode: "facial-king",
+      diag: { sortedVisible, permutation, finals: [king] } };
+  }
 
   // --- Phase 3 auto-detection: force list first, then stack block ---
   const force = checkForce(reals, forceConfigs);

@@ -37,6 +37,7 @@ const MODE_LABEL: Record<string, string> = {
   block: "Phase 3 · stack block",
   force: "Phase 3 · force list",
   "repeat-king": "King · three-card repeat",
+  "facial-king": "King · facial-analysis timing",
 };
 
 type Phase = "collecting" | "reveal" | "correction" | "reenter";
@@ -58,6 +59,9 @@ function AIPokerApp() {
   const [facialAnalysis, setFacialAnalysis] = useState(init.facialAnalysis);
   const [facialLiveCamera, setFacialLiveCamera] = useState(init.facialLiveCamera);
   const [facialOpen, setFacialOpen] = useState(false);
+  // Facial Analysis timing method: how many cards were down when the button was
+  // last pressed this group (null = not pressed). 0 = low, 1 = King, >=2 = high.
+  const [facialAtCount, setFacialAtCount] = useState<number | null>(null);
   const [diagnostics, setDiagnostics] = useState(init.diagnostics);
 
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -188,38 +192,53 @@ function AIPokerApp() {
     }
     setConfirmClear(false);
     if (clearTimer.current) clearTimeout(clearTimer.current);
-    setEntries([]); setPending(NO_PENDING);
+    setEntries([]); setPending(NO_PENDING); setFacialAtCount(null);
+  };
+
+  // Opening the Facial Analysis scan. In the timing method, the number of cards
+  // already entered at this moment is the hidden signal, so record it here.
+  const openFacial = () => {
+    if (revealMode === "facialtiming" && phase === "collecting") setFacialAtCount(entries.length);
+    setFacialOpen(true);
   };
 
   const revealValid = entries.length === 4;
-  const doReveal = (select?: "low" | "high") => {
+  const doReveal = (select?: "low" | "high", facialKing = false) => {
     aaaCount.current = 0;
-    const r = evaluateGroup(entries, activeStack, forceConfigs, select, suitOrder);
+    const r = evaluateGroup(entries, activeStack, forceConfigs, select, suitOrder, facialKing);
     if (!r.ok) {
       flash(r.error === "joker-order" ? NO_ALT.joker : INVALID_MSG);
-      setEntries([]); setPending(NO_PENDING);
+      setEntries([]); setPending(NO_PENDING); setFacialAtCount(null);
       return;
     }
     setResult(r); setPhase("reveal");
   };
-  // "doubletap" reveal mode: one tap reveals the lower candidate, two the higher.
-  // "auto" mode reveals immediately with the estimation heuristic.
+  // Reveal behaviour depends on the active disambiguation method:
+  //   "auto"         — reveal immediately with the estimation heuristic.
+  //   "doubletap"    — one tap = lower candidate, two taps = higher.
+  //   "facialtiming" — use when the Facial Analysis button was pressed: before
+  //                    the cards = low, after the first card = King, after all = high.
   const onRevealTap = () => {
     if (phase !== "collecting" || !revealValid) return;
-    if (revealMode !== "doubletap") { doReveal(); return; }
-    if (revealTimer.current) {
-      clearTimeout(revealTimer.current);
-      revealTimer.current = null;
-      doReveal("high");
-    } else {
-      revealTimer.current = setTimeout(() => {
+    if (revealMode === "doubletap") {
+      if (revealTimer.current) {
+        clearTimeout(revealTimer.current);
         revealTimer.current = null;
-        doReveal("low");
-      }, 280);
+        doReveal("high");
+      } else {
+        revealTimer.current = setTimeout(() => { revealTimer.current = null; doReveal("low"); }, 280);
+      }
+      return;
     }
+    if (revealMode === "facialtiming") {
+      if (facialAtCount === 1) { doReveal(undefined, true); return; } // after first card -> King
+      doReveal(facialAtCount != null && facialAtCount >= 2 ? "high" : "low"); // after all -> high, else low
+      return;
+    }
+    doReveal();
   };
   const nextGroup = () => {
-    setEntries([]); setPending(NO_PENDING); setResult(null); setPhase("collecting");
+    setEntries([]); setPending(NO_PENDING); setResult(null); setPhase("collecting"); setFacialAtCount(null);
   };
   const onCorrect = () => nextGroup();
   const onNo = () => {
@@ -331,8 +350,8 @@ function AIPokerApp() {
             : <div className="aip-msg-spacer" />)}
       </div>
 
-      {facialAnalysis && phase === "collecting" && (
-        <button className="aip-facial-btn" onClick={() => setFacialOpen(true)}>
+      {(facialAnalysis || revealMode === "facialtiming") && phase === "collecting" && (
+        <button className="aip-facial-btn" onClick={openFacial}>
           <span className="aip-facial-ico" aria-hidden>⌖</span> Facial Analysis
         </button>
       )}
@@ -365,24 +384,22 @@ function AIPokerApp() {
             {confirmClear ? "Clear all?" : "Clear"}
           </button>
         </div>
-        {revealMode === "twobutton" ? (
-          <div className="aip-reveal-pair">
-            <button className="aip-key reveal" onClick={() => doReveal("low")}
-              disabled={!revealValid || phase !== "collecting"}>Enter</button>
-            <button className="aip-key reveal" onClick={() => doReveal("high")}
-              disabled={!revealValid || phase !== "collecting"}>Reveal</button>
-          </div>
-        ) : (
-          <button className="aip-key reveal" onClick={onRevealTap}
-            disabled={!revealValid || phase !== "collecting"}>Reveal</button>
-        )}
+        <button className="aip-key reveal" onClick={onRevealTap}
+          disabled={!revealValid || phase !== "collecting"}>Reveal</button>
       </section>
 
       {/* ---------- rehearsal diagnostics ---------- */}
       {diagnostics && (
         <div className="aip-diag">
           <div className="aip-diag-tag">REHEARSAL — not shown to the audience</div>
-          <div className="aip-diag-row"><b>Stack</b> {activeStackName} · <b>force configs</b> {forceConfigs.length}</div>
+          <div className="aip-diag-row"><b>Stack</b> {activeStackName} · <b>force configs</b> {forceConfigs.length}
+            {revealMode === "facialtiming" && (
+              <> · <b>facial</b> {facialAtCount == null ? "— (not pressed)"
+                : facialAtCount === 0 ? "before → low"
+                : facialAtCount === 1 ? "after 1st → King"
+                : "after → high"}</>
+            )}
+          </div>
           <DiagBody entries={entries} evalR={phase !== "collecting" ? result : liveEval} />
           {result?.ok && phase !== "collecting" && (
             <div className="aip-diag-row">
@@ -491,17 +508,18 @@ function AIPokerApp() {
               <Toggle on={jokerEnabled} set={setJokerEnabled} label="Joker button" />
             </div>
             <div className="aip-field">
-              <label>Reveal keys — who chooses between two possible cards</label>
-              <div className="aip-seg">
-                {([
-                  ["auto", "App chooses"],
-                  ["doubletap", "Double-tap"],
-                  ["twobutton", "Enter / Reveal"],
-                ] as [RevealMode, string][]).map(([mode, labelText]) => (
-                  <button key={mode} className={"aip-segbtn" + (revealMode === mode ? " on" : "")}
-                    role="radio" aria-checked={revealMode === mode} aria-label={"Reveal keys: " + labelText}
-                    onClick={() => setRevealMode(mode)}>{labelText}</button>
-                ))}
+              <label>Disambiguation method — how the app chooses between two possible cards. Only one can be on.</label>
+              <div className="aip-field row">
+                <label>Gap estimation (memorized-deck spacing)</label>
+                <Toggle on={revealMode === "auto"} set={() => setRevealMode("auto")} label="Gap estimation method" />
+              </div>
+              <div className="aip-field row">
+                <label>Double-tap Reveal (tap = low, double-tap = high; a King is always high)</label>
+                <Toggle on={revealMode === "doubletap"} set={() => setRevealMode("doubletap")} label="Double-tap method" />
+              </div>
+              <div className="aip-field row">
+                <label>Facial Analysis timing (before the cards = low, after them = high, after the first card = King)</label>
+                <Toggle on={revealMode === "facialtiming"} set={() => setRevealMode("facialtiming")} label="Facial Analysis timing method" />
               </div>
             </div>
             <div className="aip-field row">
@@ -509,10 +527,11 @@ function AIPokerApp() {
               <Toggle on={suitOrder === "shocked"} set={(v) => setSuitOrder(v ? "shocked" : "chased")} label="SHoCkeD suit order" />
             </div>
             <div className="aip-field row">
-              <label>Facial Analysis button (presentation only)</label>
-              <Toggle on={facialAnalysis} set={setFacialAnalysis} label="Facial Analysis button" />
+              <label>Facial Analysis button {revealMode === "facialtiming" ? "(required by the timing method — always on)" : "(presentation only)"}</label>
+              <Toggle on={facialAnalysis || revealMode === "facialtiming"} set={setFacialAnalysis}
+                disabled={revealMode === "facialtiming"} label="Facial Analysis button" />
             </div>
-            {facialAnalysis && (
+            {(facialAnalysis || revealMode === "facialtiming") && (
               <div className="aip-field row">
                 <label>Use live camera (falls back to a scan animation)</label>
                 <Toggle on={facialLiveCamera} set={setFacialLiveCamera} label="Facial Analysis live camera" />
@@ -548,10 +567,11 @@ function AIPokerApp() {
   );
 }
 
-function Toggle({ on, set, label }: { on: boolean; set: (v: boolean) => void; label?: string }) {
+function Toggle({ on, set, label, disabled }: { on: boolean; set: (v: boolean) => void; label?: string; disabled?: boolean }) {
   return (
-    <button className={"aip-toggle" + (on ? " on" : "")} onClick={() => set(!on)}
-      role="switch" aria-checked={on} aria-label={label}>
+    <button className={"aip-toggle" + (on ? " on" : "") + (disabled ? " disabled" : "")}
+      onClick={() => { if (!disabled) set(!on); }}
+      role="switch" aria-checked={on} aria-disabled={disabled} aria-label={label} disabled={disabled}>
       <span className="aip-knob" />
     </button>
   );
@@ -575,6 +595,9 @@ function DiagBody({ entries, evalR }: { entries: Entry[]; evalR: EvalResult | nu
   }
   if (evalR.mode === "repeat-king") {
     return <>{modeLine}<div className="aip-diag-row">{evalR.diag?.color} · {evalR.diag?.rankClass} → {formatFull(evalR.answer)}</div></>;
+  }
+  if (evalR.mode === "facial-king") {
+    return <>{modeLine}<div className="aip-diag-row">first card → {formatFull(evalR.answer)}</div></>;
   }
   const d = evalR.diag ?? {};
   const labels = (d.sortedVisible ?? []).map((c, i) => `${c}=${i + 1}`).join("  ");

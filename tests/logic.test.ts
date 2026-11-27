@@ -236,6 +236,29 @@ describe("double-tap selection (low / high)", () => {
     const r = evaluateGroup(["AH", "9S", "KH", "10D"], ARONSON, F, "high");
     expect(r).toMatchObject({ ok: true, answer: "7H", alternate: null });
   });
+  it("a King is always the high candidate, resolving the 7♣-vs-Ace ambiguity", () => {
+    // AD,4H,4C,AS -> {10H, KS}: the King is "high" no matter which visible card
+    // triggered the Simple King Rule, so naming a King is always a double-tap.
+    expect(evaluateGroup(["AD", "4H", "4C", "AS"], ARONSON, F, "high")).toMatchObject({ ok: true, answer: "KS" });
+    expect(evaluateGroup(["AD", "4H", "4C", "AS"], ARONSON, F, "low")).toMatchObject({ ok: true, answer: "10H" });
+  });
+});
+
+describe("facial-analysis timing — King override", () => {
+  it("after the first card, names the King of that card's encoded suit (CHaSeD)", () => {
+    // 9S entered first; it is the lowest-position card -> label 1 -> Clubs.
+    const r = evaluateGroup(["9S", "AS", "3H", "6C"], ARONSON, F, undefined, "chased", true);
+    expect(r).toMatchObject({ ok: true, mode: "facial-king", answer: "KC", alternate: null });
+  });
+  it("follows the active suit order (SHoCkeD label 1 -> Spades)", () => {
+    const r = evaluateGroup(["9S", "AS", "3H", "6C"], ARONSON, F, undefined, "shocked", true);
+    expect(r).toMatchObject({ ok: true, mode: "facial-king", answer: "KS" });
+  });
+  it("overrides force/block/coded for the group", () => {
+    // These four are four of a force line, but the King signal wins.
+    const r = evaluateGroup(["AC", "4H", "7S", "KC"], ARONSON, F, undefined, "chased", true);
+    expect(r).toMatchObject({ ok: true, mode: "facial-king" });
+  });
 });
 
 describe("misclassification rate", () => {

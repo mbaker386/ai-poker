@@ -37,6 +37,8 @@ export function runSelfTests(): SelfTestResult {
   t("force", r.ok && r.mode === "force" && r.answer === "10D");
   r = ev(["AS", "3H", "6C", "AS"]);
   t("repeat-king", r.ok && r.mode === "repeat-king" && r.answer === "KC");
+  r = evaluateGroup(["9S", "AS", "3H", "6C"], ARONSON, F, undefined, "chased", true);
+  t("facial-king", r.ok && r.mode === "facial-king" && r.answer === "KC" && r.alternate === null);
 
   return { pass, fail, total: pass + fail, lines };
 }

@@ -10,11 +10,16 @@ import { DEFAULT_FORCE, STACKS, type Card, type SuitOrder } from "./stacks";
 
 export type { SuitOrder };
 
-// How the reveal is chosen when a group has two candidate hole cards:
-//   "auto"      — one Reveal key; the app chooses (spacing heuristic / coin).
-//   "doubletap" — one Reveal key; single tap = lower candidate, double = higher.
-//   "twobutton" — two keys: Enter = lower candidate, Reveal = higher.
-export type RevealMode = "auto" | "doubletap" | "twobutton";
+// How the app resolves a group that has two candidate hole cards. Exactly one
+// method is active at a time (the setup screen shows them as three mutually
+// exclusive toggles):
+//   "auto"        — the app chooses (memorized-deck spacing heuristic / coin).
+//   "doubletap"   — single tap of Reveal = lower candidate, double tap = higher
+//                   (a King is always the higher one).
+//   "facialtiming"— the moment the Facial Analysis button is pressed encodes the
+//                   choice: before the four cards = low, after them = high, and
+//                   right after the first card = the King of that card's suit.
+export type RevealMode = "auto" | "doubletap" | "facialtiming";
 
 export interface Settings {
   stackId: string;               // one of STACKS ids, or "custom"
@@ -42,7 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   diagnostics: false,
 };
 
-const REVEAL_MODES: RevealMode[] = ["auto", "doubletap", "twobutton"];
+const REVEAL_MODES: RevealMode[] = ["auto", "doubletap", "facialtiming"];
 
 const STORAGE_KEY = "ai-poker:v1";
 
@@ -80,6 +85,8 @@ export function sanitizeSettings(raw: unknown): Settings {
   if (typeof o.jokerEnabled === "boolean") s.jokerEnabled = o.jokerEnabled;
   if (typeof o.revealMode === "string" && REVEAL_MODES.includes(o.revealMode as RevealMode)) {
     s.revealMode = o.revealMode as RevealMode;
+  } else if (o.revealMode === "twobutton") {
+    s.revealMode = "doubletap"; // the retired Enter/Reveal mode -> manual low/high
   } else if (typeof o.doubleTap === "boolean") {
     s.revealMode = o.doubleTap ? "doubletap" : "auto"; // migrate pre-v1.2 setting
   }

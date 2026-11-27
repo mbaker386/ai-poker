@@ -79,7 +79,6 @@
   background:linear-gradient(180deg,#e7cd86,#c39a44); border-color:#8a6c2c;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.4), 0 3px 14px rgba(201,167,90,.3); text-transform:uppercase}
 .aip-key.reveal:disabled{background:linear-gradient(180deg,#2a281f,#1b1912); color:#6a6455; border-color:var(--line); box-shadow:none}
-.aip-reveal-pair{display:grid; grid-template-columns:1fr 1fr; gap:8px}
 
 /* ---- Facial Analysis button (main screen) ---- */
 .aip-facial-btn{align-self:center; margin:4px 0 2px; padding:10px 20px; border-radius:11px;
@@ -207,6 +206,7 @@
 .aip-toggle.on{background:rgba(201,167,90,.25); border-color:var(--line2)}
 .aip-knob{position:absolute; top:2px; left:2px; width:21px; height:21px; border-radius:50%; background:var(--muted); transition:transform .16s, background .16s}
 .aip-toggle.on .aip-knob{transform:translateX(19px); background:var(--gold2)}
+.aip-toggle.disabled{opacity:.6; cursor:not-allowed}
 
 .aip-crash{position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:22px; padding:28px; text-align:center; background:#0a0d0b; color:#f1ead9;
