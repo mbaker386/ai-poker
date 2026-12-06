@@ -162,6 +162,11 @@ Tap **A three times in a row** (no suit in between). Entering a real Ace
   closes. A sub-option, **Use live camera**, turns the real camera off for a
   pure fake scan (no permission prompt). Works on iPhone and Android; with the
   live camera, the first use shows the usual one-time camera-permission prompt.
+  A further sub-option, **Funhouse filter** (live camera only), warps the feed
+  with a random distortion each scan — bulge, pinch, swirl, wave, or stretch,
+  never the same one twice in a row, so each phase of a routine gets a different
+  warp — purely for laughs (a WebGL effect; it silently falls back to the plain
+  feed if WebGL is unavailable, and never touches the trick).
   When the **Facial Analysis timing** disambiguation method is active, the
   button is always shown and the *timing* of the press additionally encodes
   low / high / King (above) — the scan itself still does nothing.
@@ -202,7 +207,7 @@ them up next time it launches with a connection.
 ```bash
 npm install
 npm run dev        # local dev server
-npm test           # vitest: logic, settings, and UI suites (99 tests)
+npm test           # vitest: logic, settings, and UI suites (100 tests)
 npm run build      # type-check + production build into dist/
 npm run preview    # serve the production build locally
 npm run icons      # regenerate public/ icons from scripts/make-icons.mjs

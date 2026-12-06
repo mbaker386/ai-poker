@@ -6,6 +6,10 @@ import { useEffect, useRef, useState } from "react";
   sequence, and announces completion. It computes NOTHING and influences the
   trick in no way — it is theatre. The camera stream is display-only, never
   recorded or transmitted, and is released as soon as the overlay closes.
+
+  Optional "funhouse" mode warps the live feed with a WebGL shader (a random
+  distortion each time) for laughs. It's cosmetic only; if WebGL is unavailable
+  it silently falls back to the plain mirrored video.
 */
 
 const STATUS = [
@@ -16,9 +20,81 @@ const STATUS = [
   "Correlating with hole-card priors…",
 ];
 
-export function FacialAnalysis({ liveCamera, onClose }: { liveCamera: boolean; onClose: () => void }) {
+const FUNHOUSE_EFFECTS = 5; // 0 bulge, 1 pinch, 2 swirl, 3 wave, 4 stretch
+
+// Remember the last effect across scans (module scope survives the overlay
+// unmounting between phases) so consecutive scans never repeat the same warp —
+// each phase of a routine gets a different one.
+let lastFunhouseEffect = -1;
+function pickFunhouseEffect(): number {
+  const n = FUNHOUSE_EFFECTS;
+  if (lastFunhouseEffect < 0 || n <= 1) {
+    lastFunhouseEffect = Math.floor(Math.random() * n);
+  } else {
+    let e = Math.floor(Math.random() * (n - 1)); // uniform over the n-1 others
+    if (e >= lastFunhouseEffect) e += 1;
+    lastFunhouseEffect = e;
+  }
+  return lastFunhouseEffect;
+}
+
+const VERT_SRC = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+// Distortion is applied in centred coords; uCover emulates object-fit: cover.
+const FRAG_SRC = `
+precision mediump float;
+uniform sampler2D uTex;
+uniform float uTime;
+uniform int uEffect;
+uniform vec2 uCover;
+varying vec2 vUv;
+void main() {
+  vec2 uv = vec2(1.0 - vUv.x, vUv.y);   // mirror (selfie view)
+  vec2 c = uv - 0.5;
+  float r = length(c);
+  if (uEffect == 0) {                    // BULGE — fat face / big nose
+    float f = mix(0.42, 1.0, smoothstep(0.0, 0.55, r)) - 0.06 * sin(uTime * 1.6);
+    c *= f;
+  } else if (uEffect == 1) {             // PINCH — tiny pinhead
+    float f = mix(1.9, 1.0, smoothstep(0.0, 0.55, r)) + 0.12 * sin(uTime * 1.4);
+    c *= f;
+  } else if (uEffect == 2) {             // SWIRL
+    float ang = atan(c.y, c.x) + (0.55 - r) * (2.4 + 0.5 * sin(uTime));
+    c = vec2(cos(ang), sin(ang)) * r;
+  } else if (uEffect == 3) {             // WAVE — wobbly mirror
+    c.x += 0.05 * sin(uv.y * 16.0 + uTime * 3.0);
+    c.y += 0.05 * sin(uv.x * 16.0 + uTime * 2.2);
+  } else {                               // STRETCH — breathing tall/wide
+    c.x *= 1.0 + 0.45 * sin(uTime * 1.3 + 1.57);
+    c.y /= 1.0 + 0.45 * sin(uTime * 1.3);
+  }
+  vec2 suv = clamp(c * uCover + 0.5, 0.002, 0.998);
+  gl_FragColor = texture2D(uTex, suv);
+}
+`;
+
+function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
+  const sh = gl.createShader(type);
+  if (!sh) return null;
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { gl.deleteShader(sh); return null; }
+  return sh;
+}
+
+export function FacialAnalysis(
+  { liveCamera, funhouse, onClose }: { liveCamera: boolean; funhouse: boolean; onClose: () => void },
+) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const effectRef = useRef<number>(-1);
+  if (effectRef.current < 0) effectRef.current = pickFunhouseEffect(); // once per scan, != last
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [glFailed, setGlFailed] = useState(false);
   const [progress, setProgress] = useState(0);
   const [statusIdx, setStatusIdx] = useState(0);
   const done = progress >= 100;
@@ -48,8 +124,6 @@ export function FacialAnalysis({ liveCamera, onClose }: { liveCamera: boolean; o
   }, [liveCamera]);
 
   // Attach the stream only once the <video> element is actually in the DOM.
-  // (Setting srcObject in the acquire callback above would race the render that
-  // creates the element, so the live feed never appeared.)
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !stream) return;
@@ -59,6 +133,72 @@ export function FacialAnalysis({ liveCamera, onClose }: { liveCamera: boolean; o
     if (p && typeof p.catch === "function") p.catch(() => { /* autoPlay will cover it */ });
     return () => { v.srcObject = null; };
   }, [stream]);
+
+  // Funhouse WebGL pipeline: draw the (mirrored, distorted) video onto a canvas
+  // laid over the raw feed. Cosmetic only; any failure falls back to the video.
+  useEffect(() => {
+    if (!funhouse || !stream) return;
+    const canvas = canvasRef.current, video = videoRef.current;
+    if (!canvas || !video) return;
+    let raf = 0;
+    try {
+      const gl = (canvas.getContext("webgl") || canvas.getContext("experimental-webgl")) as WebGLRenderingContext | null;
+      if (!gl) { setGlFailed(true); return; }
+      const vs = compile(gl, gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
+      const prog = gl.createProgram();
+      if (!vs || !fs || !prog) { setGlFailed(true); return; }
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { setGlFailed(true); return; }
+      gl.useProgram(prog);
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+      const aPos = gl.getAttribLocation(prog, "aPos");
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+
+      const uTime = gl.getUniformLocation(prog, "uTime");
+      const uEffect = gl.getUniformLocation(prog, "uEffect");
+      const uCover = gl.getUniformLocation(prog, "uCover");
+      gl.uniform1i(uEffect, effectRef.current);
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const start = performance.now();
+      const loop = (now: number) => {
+        raf = requestAnimationFrame(loop);
+        if (video.readyState < 2 || !video.videoWidth) return;
+        const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+        const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
+        const va = video.videoWidth / video.videoHeight;
+        const ca = w / h;
+        gl.uniform2f(uCover, va > ca ? ca / va : 1, va > ca ? 1 : va / ca);
+        gl.uniform1f(uTime, (now - start) / 1000);
+        try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video); } catch { return; }
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      };
+      raf = requestAnimationFrame(loop);
+      return () => {
+        cancelAnimationFrame(raf);
+        gl.deleteTexture(tex); gl.deleteBuffer(buf);
+        gl.deleteProgram(prog); gl.deleteShader(vs); gl.deleteShader(fs);
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      };
+    } catch {
+      setGlFailed(true);
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [funhouse, stream]);
 
   // Progress fills to 100% over ~4.5s, then holds at "complete".
   useEffect(() => {
@@ -75,9 +215,12 @@ export function FacialAnalysis({ liveCamera, onClose }: { liveCamera: boolean; o
 
   return (
     <div className="aip-facial" role="dialog" aria-modal aria-label="Facial analysis">
-      {usingCamera
-        ? <video ref={videoRef} className="aip-facial-video" autoPlay playsInline muted />
-        : <div className="aip-facial-fake" aria-hidden />}
+      {usingCamera ? (
+        <>
+          <video ref={videoRef} className="aip-facial-video" autoPlay playsInline muted />
+          {funhouse && !glFailed && <canvas ref={canvasRef} className="aip-facial-canvas" aria-hidden />}
+        </>
+      ) : <div className="aip-facial-fake" aria-hidden />}
 
       <div className="aip-facial-overlay">
         <div className={"aip-facial-reticle" + (done ? " locked" : "")} aria-hidden>
