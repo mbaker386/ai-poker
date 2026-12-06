@@ -16,6 +16,7 @@ const sample: Settings = {
   suitOrder: "shocked",
   facialAnalysis: true,
   facialLiveCamera: false,
+  facialFunhouse: true,
   diagnostics: true,
 };
 
@@ -59,6 +60,7 @@ describe("backup codes", () => {
       expect(decoded.settings.suitOrder).toBe("shocked");
       expect(decoded.settings.facialAnalysis).toBe(true);
       expect(decoded.settings.facialLiveCamera).toBe(false);
+      expect(decoded.settings.facialFunhouse).toBe(true);
     }
   });
   it("older codes without the new fields fall back to defaults", () => {

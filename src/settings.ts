@@ -31,6 +31,7 @@ export interface Settings {
   suitOrder: SuitOrder;          // suit-button order AND the coded suit encoding
   facialAnalysis: boolean;       // show the (presentational) Facial Analysis button
   facialLiveCamera: boolean;     // use the live front camera (else a fake scan)
+  facialFunhouse: boolean;       // apply a humorous funhouse warp to the live scan
   diagnostics: boolean;
 }
 
@@ -44,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   suitOrder: "chased",
   facialAnalysis: false,
   facialLiveCamera: true,
+  facialFunhouse: false,
   diagnostics: false,
 };
 
@@ -93,6 +95,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   if (o.suitOrder === "chased" || o.suitOrder === "shocked") s.suitOrder = o.suitOrder;
   if (typeof o.facialAnalysis === "boolean") s.facialAnalysis = o.facialAnalysis;
   if (typeof o.facialLiveCamera === "boolean") s.facialLiveCamera = o.facialLiveCamera;
+  if (typeof o.facialFunhouse === "boolean") s.facialFunhouse = o.facialFunhouse;
   if (typeof o.diagnostics === "boolean") s.diagnostics = o.diagnostics;
   return s;
 }
@@ -148,6 +151,7 @@ export function encodeSettings(s: Settings): string {
     o: s.suitOrder,
     fa: s.facialAnalysis,
     fc: s.facialLiveCamera,
+    fh: s.facialFunhouse,
   };
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   return CODE_PREFIX + toBase64Url(bytes);
@@ -189,6 +193,7 @@ export function decodeSettings(code: string): { settings: Settings } | { error: 
     suitOrder: payload.o,
     facialAnalysis: payload.fa,
     facialLiveCamera: payload.fc,
+    facialFunhouse: payload.fh,
   });
   return { settings };
 }

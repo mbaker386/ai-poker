@@ -58,6 +58,7 @@ function AIPokerApp() {
   const [suitOrder, setSuitOrder] = useState<SuitOrder>(init.suitOrder);
   const [facialAnalysis, setFacialAnalysis] = useState(init.facialAnalysis);
   const [facialLiveCamera, setFacialLiveCamera] = useState(init.facialLiveCamera);
+  const [facialFunhouse, setFacialFunhouse] = useState(init.facialFunhouse);
   const [facialOpen, setFacialOpen] = useState(false);
   // Facial Analysis timing method: how many cards were down when the button was
   // last pressed this group (null = not pressed). 0 = low, 1 = King, >=2 = high.
@@ -102,12 +103,12 @@ function AIPokerApp() {
   };
 
   const currentSettings = (): Settings =>
-    ({ stackId, customStack, customName, forceConfigs, jokerEnabled, revealMode, suitOrder, facialAnalysis, facialLiveCamera, diagnostics });
+    ({ stackId, customStack, customName, forceConfigs, jokerEnabled, revealMode, suitOrder, facialAnalysis, facialLiveCamera, facialFunhouse, diagnostics });
 
   // Persist settings whenever they change.
   useEffect(() => {
-    saveSettings({ stackId, customStack, customName, forceConfigs, jokerEnabled, revealMode, suitOrder, facialAnalysis, facialLiveCamera, diagnostics });
-  }, [stackId, customStack, customName, forceConfigs, jokerEnabled, revealMode, suitOrder, facialAnalysis, facialLiveCamera, diagnostics]);
+    saveSettings({ stackId, customStack, customName, forceConfigs, jokerEnabled, revealMode, suitOrder, facialAnalysis, facialLiveCamera, facialFunhouse, diagnostics });
+  }, [stackId, customStack, customName, forceConfigs, jokerEnabled, revealMode, suitOrder, facialAnalysis, facialLiveCamera, facialFunhouse, diagnostics]);
 
   const flash = useCallback((text: string) => {
     setMessage(text);
@@ -293,6 +294,7 @@ function AIPokerApp() {
     setSuitOrder(s.suitOrder);
     setFacialAnalysis(s.facialAnalysis);
     setFacialLiveCamera(s.facialLiveCamera);
+    setFacialFunhouse(s.facialFunhouse);
     setCustomDraft(s.customStack?.join(" ") ?? "");
     setForceDraft(forceTextFrom(s.forceConfigs));
     setImportError(null); setImportDraft("");
@@ -449,7 +451,7 @@ function AIPokerApp() {
 
       {/* ---------- facial analysis (presentation) ---------- */}
       {facialOpen && (
-        <FacialAnalysis liveCamera={facialLiveCamera} onClose={() => setFacialOpen(false)} />
+        <FacialAnalysis liveCamera={facialLiveCamera} funhouse={facialFunhouse} onClose={() => setFacialOpen(false)} />
       )}
 
       {/* ---------- hidden setup ---------- */}
@@ -537,6 +539,12 @@ function AIPokerApp() {
               <div className="aip-field row">
                 <label>Use live camera (falls back to a scan animation)</label>
                 <Toggle on={facialLiveCamera} set={setFacialLiveCamera} label="Facial Analysis live camera" />
+              </div>
+            )}
+            {(facialAnalysis || revealMode === "facialtiming") && facialLiveCamera && (
+              <div className="aip-field row">
+                <label>Funhouse filter (a random warp on the live scan — just for laughs)</label>
+                <Toggle on={facialFunhouse} set={setFacialFunhouse} label="Facial Analysis funhouse filter" />
               </div>
             )}
             <div className="aip-field row">
