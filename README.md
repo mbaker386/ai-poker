@@ -163,10 +163,14 @@ Tap **A three times in a row** (no suit in between). Entering a real Ace
   pure fake scan (no permission prompt). Works on iPhone and Android; with the
   live camera, the first use shows the usual one-time camera-permission prompt.
   A further sub-option, **Funhouse filter** (live camera only), warps the feed
-  with a random distortion each scan — bulge, pinch, swirl, wave, or stretch,
-  never the same one twice in a row, so each phase of a routine gets a different
-  warp — purely for laughs (a WebGL effect; it silently falls back to the plain
-  feed if WebGL is unavailable, and never touches the trick).
+  with a random distortion each scan, never the same one twice in a row, so each
+  phase of a routine gets a different one — purely for laughs. Eight effects: the
+  whole-face warps (bulge, pinch, swirl, wave, stretch) plus three feature warps
+  (**bug eyes**, **fish mouth**, **wide grin**). The feature warps assume the
+  face is centred in the reticle (eyes/mouth are anchored to fixed positions, not
+  tracked), so framing the face in the box gives the best result. It's a WebGL
+  effect that silently falls back to the plain feed if WebGL is unavailable, and
+  it never touches the trick.
   When the **Facial Analysis timing** disambiguation method is active, the
   button is always shown and the *timing* of the press additionally encodes
   low / high / King (above) — the scan itself still does nothing.

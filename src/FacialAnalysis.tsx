@@ -20,7 +20,9 @@ const STATUS = [
   "Correlating with hole-card priors…",
 ];
 
-const FUNHOUSE_EFFECTS = 5; // 0 bulge, 1 pinch, 2 swirl, 3 wave, 4 stretch
+// 0 bulge, 1 pinch, 2 swirl, 3 wave, 4 stretch (global warps),
+// 5 bug-eyes, 6 fish-mouth, 7 wide-grin (feature warps — assume a centred face).
+const FUNHOUSE_EFFECTS = 8;
 
 // Remember the last effect across scans (module scope survives the overlay
 // unmounting between phases) so consecutive scans never repeat the same warp —
@@ -45,13 +47,31 @@ void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
 `;
 
 // Distortion is applied in centred coords; uCover emulates object-fit: cover.
+// Feature anchors (centred UV, +y up) assume the face is framed in the reticle.
 const FRAG_SRC = `
 precision mediump float;
 uniform sampler2D uTex;
 uniform float uTime;
 uniform int uEffect;
 uniform vec2 uCover;
+uniform float uAspect;                 // canvas height / width, for round feature lenses
 varying vec2 vUv;
+
+const vec2 EYE_L = vec2(-0.13, 0.10);
+const vec2 EYE_R = vec2( 0.13, 0.10);
+const vec2 MOUTH = vec2( 0.0, -0.16);
+
+// Local lens around anchor a: strength>0 magnifies (bulge), <0 shrinks.
+vec2 lens(vec2 c, vec2 a, float radius, float strength) {
+  vec2 d = c - a;
+  float dist = length(vec2(d.x, d.y * uAspect));
+  if (dist < radius) {
+    float f = mix(1.0 - strength, 1.0, smoothstep(0.0, 1.0, dist / radius));
+    c = a + d * f;
+  }
+  return c;
+}
+
 void main() {
   vec2 uv = vec2(1.0 - vUv.x, vUv.y);   // mirror (selfie view)
   vec2 c = uv - 0.5;
@@ -68,9 +88,25 @@ void main() {
   } else if (uEffect == 3) {             // WAVE — wobbly mirror
     c.x += 0.05 * sin(uv.y * 16.0 + uTime * 3.0);
     c.y += 0.05 * sin(uv.x * 16.0 + uTime * 2.2);
-  } else {                               // STRETCH — breathing tall/wide
+  } else if (uEffect == 4) {             // STRETCH — breathing tall/wide
     c.x *= 1.0 + 0.45 * sin(uTime * 1.3 + 1.57);
     c.y /= 1.0 + 0.45 * sin(uTime * 1.3);
+  } else if (uEffect == 5) {             // BUG EYES — two pulsing googly eyes
+    c = lens(c, EYE_L, 0.17, 0.60 + 0.12 * sin(uTime * 3.0));
+    c = lens(c, EYE_R, 0.17, 0.60 + 0.12 * sin(uTime * 3.0 + 1.7));
+  } else if (uEffect == 6) {             // FISH MOUTH — puckered pout
+    c = lens(c, MOUTH, 0.22, 0.42 + 0.12 * sin(uTime * 2.4));
+    vec2 d = c - MOUTH;
+    float dm = length(vec2(d.x, d.y * uAspect));
+    if (dm < 0.22) c.x = MOUTH.x + d.x * (1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.22, dm)));
+  } else {                               // WIDE GRIN — stretched-wide mouth
+    vec2 d = c - MOUTH;
+    float dm = length(vec2(d.x, d.y * uAspect));
+    if (dm < 0.28) {
+      float k = 1.0 - 0.48 * (1.0 - smoothstep(0.0, 0.28, dm));
+      c.x = MOUTH.x + d.x * k;
+      c.y = MOUTH.y + d.y * (1.0 - 0.12 * (1.0 - smoothstep(0.0, 0.28, dm)));
+    }
   }
   vec2 suv = clamp(c * uCover + 0.5, 0.002, 0.998);
   gl_FragColor = texture2D(uTex, suv);
@@ -170,6 +206,7 @@ export function FacialAnalysis(
       const uTime = gl.getUniformLocation(prog, "uTime");
       const uEffect = gl.getUniformLocation(prog, "uEffect");
       const uCover = gl.getUniformLocation(prog, "uCover");
+      const uAspect = gl.getUniformLocation(prog, "uAspect");
       gl.uniform1i(uEffect, effectRef.current);
 
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -183,6 +220,7 @@ export function FacialAnalysis(
         const va = video.videoWidth / video.videoHeight;
         const ca = w / h;
         gl.uniform2f(uCover, va > ca ? ca / va : 1, va > ca ? 1 : va / ca);
+        gl.uniform1f(uAspect, h / w);
         gl.uniform1f(uTime, (now - start) / 1000);
         try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video); } catch { return; }
         gl.drawArrays(gl.TRIANGLES, 0, 6);
